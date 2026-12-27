@@ -72,6 +72,10 @@ test("generateGroundedFallbackAnswer redirects off-topic prompts and answers por
   assert.match(park, /Eureka/);
   assert.match(park, /Circuit Breaker/i);
 
+  const study = generateGroundedFallbackAnswer("What is Usman studying?", PORTFOLIO);
+  assert.match(study, /Digital Transformation/);
+  assert.match(study, /FH Dortmund/);
+
   const werkstudent = generateGroundedFallbackAnswer("Is he available as Werkstudent in Germany?", PORTFOLIO);
   assert.match(werkstudent, /Dortmund/);
   assert.match(werkstudent, /Werkstudent/);

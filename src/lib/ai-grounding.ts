@@ -178,14 +178,22 @@ export function generateGroundedFallbackAnswer(question: string, data: Portfolio
     return `Core stack — **Databases:** PostgreSQL (led zero-downtime MongoDB → PostgreSQL migration + pgcrypto encryption), MongoDB (large aggregation pipelines), and Redis (caching in StockFlow). **Backend:** Node.js (Express), Python (FastAPI), GraphQL, RabbitMQ. **AI:** LangGraph, LangChain, RAG, MCP, LLM evals. **Frontend & Cloud:** TypeScript, React, Next.js, Docker, AWS (EC2/S3), GitHub Actions.`;
   }
 
-  if (/(education|degree|university|award|ieee|hackathon|jpmorgan|paper)/.test(q)) {
-    return `**Education:** M.Sc. Digital Transformation (CS) at FH Dortmund (09/2025–present, grade 1.8) and B.Tech. CS at SRM Institute (grade 1.4 German scale). **Recognition:** Runner-up at the JPMorgan Chase Hackathon and co-author of an IEEE Xplore paper on AI-enhanced cyber-attack defense (2024).`;
+  if (/(study|studying|master|msc|btech|degree|university|college|school|fh dortmund|srm|grade|education)/.test(q)) {
+    return `${data.person.firstName} is currently pursuing his **M.Sc. in Digital Transformation (Computer Science)** at **FH Dortmund** (09/2025 – present, current grade **1.8**), exploring how AI and cloud-native architecture modernize financial and enterprise systems. Previously he completed his **B.Tech. in Computer Science** at SRM Institute of Science and Technology (final grade **1.4** on the German scale).`;
+  }
+
+  if (/(award|ieee|hackathon|jpmorgan|paper|research|publication)/.test(q)) {
+    return `**Recognition & Research:** Runner-up at the **JPMorgan Chase Hackathon** and co-author of an **IEEE Xplore** research paper (ISCS 2024) titled *"Cyber-Attack Defense System Enhanced by Artificial Intelligence"* (${data.person.ieeePaperUrl}).`;
+  }
+
+  if (/(runtime|notes|handbook|guide|write|writing|blog)/.test(q)) {
+    return `${data.person.firstName} maintains two public technical guides: **Runtime Internals** (https://usmanrangrez.github.io/runtime-internals — interactive visual flows for JS, Node.js, Python/FastAPI, Java/Spring Boot, and Go runtimes) and **AI Engineering Notes** (https://usmanrangrez.github.io/ai-engineering-notes/ — a 30-chapter handbook on LangGraph, RAG, MCP, and guardrails).`;
   }
 
   if (/(contact|email|phone|linkedin|github|reach)/.test(q)) {
     return `You can reach ${data.person.firstName} directly at ${data.person.email} (or press C anywhere on the page to copy it), check his code at ${data.person.githubUrl}, or connect on ${data.person.linkedinUrl}.`;
   }
 
-  // Default 30-second recruiter summary
-  return `**30-second summary:** ${data.person.name} is a Full-Stack & AI Software Engineer in Dortmund (M.Sc. CS at FH Dortmund, available as Werkstudent). At New Street Technologies he shipped fintech microservices (RabbitMQ, zero-downtime MongoDB→PostgreSQL migration, ISO 27001 security). His standout builds include **DevGuard** (LangGraph + RAG PR auditor), **ParkandCharge**, and **Kubernetes HPA Autoscaling**, plus a JPMorgan Hackathon runner-up finish and an IEEE AI security paper.`;
+  // Default concise overview
+  return `**${data.person.name}** is a Full-Stack & AI Software Engineer in Dortmund pursuing his **M.Sc. in Digital Transformation (Computer Science)** at FH Dortmund (available as Werkstudent). Previously at New Street Technologies he shipped fintech microservices (RabbitMQ, zero-downtime MongoDB→PostgreSQL migration, ISO 27001 security). Key builds include **DevGuard** (LangGraph + RAG PR auditor), **ParkandCharge** (Eureka + Opossum Circuit Breaker microservices), and **StockFlow**.`;
 }

@@ -8,6 +8,8 @@ import {
   type ChatMessage,
 } from "@/lib/ai-grounding";
 
+export const maxDuration = 30;
+
 const limiter = createRateLimiter(20, 10 * 60 * 1000);
 let cachedWorkingModel: string | null = null;
 
@@ -18,6 +20,7 @@ function getClientIp(req: NextRequest): string {
 }
 
 interface GeminiAttemptResult {
+  model: string;
   text: string | null;
   status?: number;
   detail?: string;
@@ -27,7 +30,7 @@ async function discoverFlashModels(apiKey: string): Promise<string[]> {
   try {
     const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", {
       headers: { "x-goog-api-key": apiKey },
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return [];
     const data = (await res.json()) as {
@@ -44,15 +47,15 @@ async function discoverFlashModels(apiKey: string): Promise<string[]> {
           !/(image|audio|tts|embedding|vision|live|omni)/.test(name)
       );
 
-    // Prefer stable/latest/lite flash variants first, newest version order
+    // Prefer lite/low-congestion flash models first for snappy portfolio Q&A
     return names
       .sort((a, b) => {
         const score = (n: string) =>
-          n === "gemini-flash-latest" ? 100 : n.includes("lite") ? 60 : 80;
+          n.includes("lite") ? 100 : n === "gemini-flash-latest" ? 90 : 75;
         const diff = score(b) - score(a);
         return diff !== 0 ? diff : b.localeCompare(a);
       })
-      .slice(0, 4);
+      .slice(0, 5);
   } catch {
     return [];
   }
@@ -62,54 +65,90 @@ async function callGeminiModel(
   model: string,
   apiKey: string,
   systemPrompt: string,
-  messages: ChatMessage[]
+  messages: ChatMessage[],
+  timeoutMs = 6500
 ): Promise<GeminiAttemptResult> {
   const cleanModel = model.replace(/^models\//, "");
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     cleanModel
   )}:generateContent`;
 
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey,
-    },
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: systemPrompt }],
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
       },
-      contents: messages.map((m) => ({
-        role: m.role === "assistant" ? "model" : "user",
-        parts: [{ text: m.content }],
-      })),
-      generationConfig: {
-        temperature: 0.35,
-        maxOutputTokens: 800,
-      },
-    }),
-    signal: AbortSignal.timeout(14000),
-  });
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: systemPrompt }],
+        },
+        contents: messages.map((m) => ({
+          role: m.role === "assistant" ? "model" : "user",
+          parts: [{ text: m.content }],
+        })),
+        generationConfig: {
+          temperature: 0.35,
+          maxOutputTokens: 600,
+        },
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    return { text: null, status: res.status, detail: errText.slice(0, 200) };
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      return { model: cleanModel, text: null, status: res.status, detail: errText.slice(0, 160) };
+    }
+
+    const payload = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+      }>;
+    };
+
+    const parts = payload.candidates?.[0]?.content?.parts ?? [];
+    const text = parts
+      .filter((p) => !p.thought && typeof p.text === "string")
+      .map((p) => p.text)
+      .join("")
+      .trim();
+
+    return { model: cleanModel, text: text || null, status: 200 };
+  } catch (err) {
+    return {
+      model: cleanModel,
+      text: null,
+      status: 504,
+      detail: err instanceof Error ? err.message.slice(0, 120) : "timeout",
+    };
   }
+}
 
-  const payload = (await res.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string; thought?: boolean }> };
-    }>;
-  };
+async function raceModels(
+  models: string[],
+  apiKey: string,
+  systemPrompt: string,
+  messages: ChatMessage[],
+  diagnostics: string[]
+): Promise<{ text: string; model: string } | null> {
+  if (models.length === 0) return null;
 
-  const parts = payload.candidates?.[0]?.content?.parts ?? [];
-  const text = parts
-    .filter((p) => !p.thought && typeof p.text === "string")
-    .map((p) => p.text)
-    .join("")
-    .trim();
-
-  return { text: text || null, status: 200 };
+  try {
+    const winner = await Promise.any(
+      models.map(async (model) => {
+        const res = await callGeminiModel(model, apiKey, systemPrompt, messages);
+        if (res.text) return { text: res.text, model: res.model };
+        diagnostics.push(`${res.model}:${res.status ?? "empty"}`);
+        console.error(`[chat] Gemini ${res.model} failed (${res.status}): ${res.detail ?? ""}`);
+        throw new Error(`${res.model}:${res.status ?? "empty"}`);
+      })
+    );
+    cachedWorkingModel = winner.model;
+    return winner;
+  } catch {
+    return null;
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -147,47 +186,41 @@ export async function POST(req: NextRequest) {
   }
 
   const systemPrompt = buildPortfolioSystemPrompt(PORTFOLIO);
-  const initialCandidates = Array.from(
+  const diagnostics: string[] = [];
+
+  // Fast path: if we already have a healthy cached model, try it first
+  if (cachedWorkingModel) {
+    const quick = await callGeminiModel(cachedWorkingModel, apiKey, systemPrompt, parsed.messages, 6500);
+    if (quick.text) {
+      return NextResponse.json({
+        reply: quick.text,
+        mode: "gemini",
+        model: quick.model,
+        remaining: limit.remaining,
+      });
+    }
+    diagnostics.push(`${quick.model}:${quick.status ?? "empty"}`);
+    cachedWorkingModel = null;
+  }
+
+  // Wave 1: race low-congestion Flash-Lite + Flash-Latest (plus optional GEMINI_MODEL) in parallel
+  const wave1 = Array.from(
     new Set(
       [
-        cachedWorkingModel,
         process.env.GEMINI_MODEL?.trim(),
+        "gemini-flash-lite-latest",
         "gemini-flash-latest",
       ].filter((m): m is string => Boolean(m))
     )
   );
 
-  const tried = new Set<string>();
-  let lastStatus: number | undefined;
+  let hit = await raceModels(wave1, apiKey, systemPrompt, parsed.messages, diagnostics);
 
-  const tryList = async (models: string[]) => {
-    for (const model of models) {
-      if (tried.has(model)) continue;
-      tried.add(model);
-      try {
-        const result = await callGeminiModel(model, apiKey, systemPrompt, parsed.messages);
-        if (result.text) {
-          cachedWorkingModel = model;
-          return { text: result.text, model };
-        }
-        lastStatus = result.status;
-        console.error(
-          `[chat] Gemini ${model} failed (${result.status ?? "empty"}): ${result.detail ?? ""}`
-        );
-        if (result.status === 401 || result.status === 403) return null;
-      } catch (err) {
-        console.error(`[chat] Gemini ${model} threw:`, err instanceof Error ? err.message : err);
-      }
-    }
-    return null;
-  };
-
-  let hit = await tryList(initialCandidates);
-  if (!hit && lastStatus !== 401 && lastStatus !== 403) {
-    const discovered = await discoverFlashModels(apiKey);
-    if (discovered.length > 0) {
-      hit = await tryList(discovered);
-    }
+  // Wave 2: discover live available Flash models for this key if wave 1 missed (skip on 401/403 key errors)
+  const keyRejected = diagnostics.some((d) => d.endsWith(":401") || d.endsWith(":403"));
+  if (!hit && !keyRejected) {
+    const discovered = (await discoverFlashModels(apiKey)).filter((m) => !wave1.includes(m));
+    hit = await raceModels(discovered.slice(0, 3), apiKey, systemPrompt, parsed.messages, diagnostics);
   }
 
   if (hit) {
@@ -202,7 +235,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     reply: generateGroundedFallbackAnswer(latestQuestion, PORTFOLIO),
     mode: "fallback",
-    reason: lastStatus ? `upstream_${lastStatus}` : "upstream_error",
+    reason: diagnostics.join(", ") || "upstream_error",
     remaining: limit.remaining,
   });
 }
