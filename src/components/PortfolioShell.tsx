@@ -34,7 +34,7 @@ const NAV_LINKS = [
 ] as const;
 
 export function PortfolioShell({ children }: { children: React.ReactNode }) {
-  const [dark, setDark] = useState(true);
+  const [dark, setDark] = useState(false);
   const [activeSection, setActiveSection] = useState<string>("top");
   const [hoveredTick, setHoveredTick] = useState<number | null>(null);
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -68,7 +68,7 @@ export function PortfolioShell({ children }: { children: React.ReactNode }) {
         document.documentElement.classList.toggle("dark", nextDark);
         setDark(nextDark);
         try {
-          localStorage.setItem("usman-theme", nextDark ? "dark" : "light");
+          localStorage.setItem("usman-theme-v2", nextDark ? "dark" : "light");
         } catch {
           // ignore storage restrictions
         }

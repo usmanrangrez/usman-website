@@ -23,27 +23,27 @@ function dotStyle(level: ContributionDay["level"], hasMilestone: boolean) {
       };
     case 1:
       return {
-        backgroundColor: "rgba(59, 130, 246, 0.16)",
-        borderColor: "rgba(96, 165, 250, 0.35)",
-        color: "#93c5fd",
+        backgroundColor: "var(--gh-1-bg)",
+        borderColor: "var(--gh-1-bd)",
+        color: "var(--gh-1-fg)",
       };
     case 2:
       return {
-        backgroundColor: "rgba(59, 130, 246, 0.32)",
-        borderColor: "rgba(96, 165, 250, 0.55)",
-        color: "#dbeafe",
+        backgroundColor: "var(--gh-2-bg)",
+        borderColor: "var(--gh-2-bd)",
+        color: "var(--gh-2-fg)",
       };
     case 3:
       return {
-        backgroundColor: "rgba(37, 99, 235, 0.58)",
-        borderColor: "rgba(147, 197, 253, 0.72)",
-        color: "#ffffff",
+        backgroundColor: "var(--gh-3-bg)",
+        borderColor: "var(--gh-3-bd)",
+        color: "var(--gh-3-fg)",
       };
     case 4:
       return {
-        backgroundColor: "#2563eb",
-        borderColor: "#93c5fd",
-        color: "#ffffff",
+        backgroundColor: "var(--gh-4-bg)",
+        borderColor: "var(--gh-4-bd)",
+        color: "var(--gh-4-fg)",
       };
   }
 }
@@ -90,7 +90,7 @@ export function SkillsAndGithub({ github }: { github: GithubContributionData }) 
                 }}
                 aria-label={`${skill.name} (${skill.category})`}
                 style={{
-                  color: isHovered ? skill.accent : "var(--muted)",
+                  color: isHovered ? skill.accent : "var(--skill-fg)",
                   borderColor: isHovered ? skill.accent : "var(--border)",
                 }}
                 className="group relative h-11 rounded-lg border bg-[var(--surface)] flex items-center justify-center transition-all hover:-translate-y-0.5 cursor-default"

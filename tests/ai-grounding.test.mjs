@@ -28,6 +28,16 @@ test("validateChatPayload rejects empty, oversized, and assistant-final inputs",
     messages: [{ role: "user", content: "Tell me about DevGuard" }],
   });
   assert.equal(ok.ok, true);
+
+  // Follow-up turn after a long (>400 char) assistant reply must succeed
+  const followUp = validateChatPayload({
+    messages: [
+      { role: "user", content: "Tell me about DevGuard" },
+      { role: "assistant", content: "A".repeat(650) },
+      { role: "user", content: "What databases has Usman used?" },
+    ],
+  });
+  assert.equal(followUp.ok, true);
 });
 
 test("createRateLimiter blocks after maxRequests within window and recovers after window", () => {

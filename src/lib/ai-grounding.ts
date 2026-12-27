@@ -15,7 +15,8 @@ export interface ValidationError {
   error: string;
 }
 
-const MAX_MESSAGE_LENGTH = 400;
+const MAX_USER_MESSAGE_LENGTH = 400;
+const MAX_ASSISTANT_HISTORY_LENGTH = 2000;
 const MAX_HISTORY_MESSAGES = 6;
 
 export function validateChatPayload(body: unknown): ValidationResult | ValidationError {
@@ -47,10 +48,16 @@ export function validateChatPayload(body: unknown): ValidationResult | Validatio
     if (!cleaned) {
       return { ok: false, error: "Message cannot be empty." };
     }
-    if (cleaned.length > MAX_MESSAGE_LENGTH) {
-      return { ok: false, error: `Keep questions under ${MAX_MESSAGE_LENGTH} characters.` };
+    if (role === "user" && cleaned.length > MAX_USER_MESSAGE_LENGTH) {
+      return { ok: false, error: `Keep questions under ${MAX_USER_MESSAGE_LENGTH} characters.` };
     }
-    messages.push({ role, content: cleaned });
+    messages.push({
+      role,
+      content:
+        role === "assistant" && cleaned.length > MAX_ASSISTANT_HISTORY_LENGTH
+          ? cleaned.slice(0, MAX_ASSISTANT_HISTORY_LENGTH)
+          : cleaned,
+    });
   }
 
   if (messages[messages.length - 1]?.role !== "user") {
@@ -167,8 +174,8 @@ export function generateGroundedFallbackAnswer(question: string, data: Portfolio
     return `At **New Street Technologies** (fintech lending platform, Feb 2024 – May 2025), ${data.person.firstName} progressed from Intern to Software Developer: he built the RabbitMQ layer for monolith→microservices, led a zero-downtime MongoDB→PostgreSQL migration, built stateless worker-thread Aadhaar PII masking with AWS S3/MinIO, and encrypted data with pgcrypto for ISO 27001 compliance. On the microservices side, he also built **ParkandCharge** using Spring Cloud Netflix Eureka service discovery and Opossum Circuit Breakers.`;
   }
 
-  if (/(stack|skill|tech|backend|frontend|cloud|devops|kubernetes|docker)/.test(q)) {
-    return `Core stack — **Backend:** Node.js (Express), Python (FastAPI), GraphQL, RabbitMQ. **AI:** LangGraph, LangChain, RAG, MCP, LLM evals. **Data:** PostgreSQL, MongoDB, Redis. **Frontend:** TypeScript, React, Next.js, shadcn/ui. **Cloud/DevOps:** Docker, Kubernetes, AWS (EC2/S3), GitHub Actions, Linux.`;
+  if (/(database|databases|sql|postgres|mongo|redis|storage|schema|stack|skill|tech|backend|frontend|cloud|devops|kubernetes|docker)/.test(q)) {
+    return `Core stack — **Databases:** PostgreSQL (led zero-downtime MongoDB → PostgreSQL migration + pgcrypto encryption), MongoDB (large aggregation pipelines), and Redis (caching in StockFlow). **Backend:** Node.js (Express), Python (FastAPI), GraphQL, RabbitMQ. **AI:** LangGraph, LangChain, RAG, MCP, LLM evals. **Frontend & Cloud:** TypeScript, React, Next.js, Docker, AWS (EC2/S3), GitHub Actions.`;
   }
 
   if (/(education|degree|university|award|ieee|hackathon|jpmorgan|paper)/.test(q)) {

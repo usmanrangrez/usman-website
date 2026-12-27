@@ -35,53 +35,51 @@ export function AskAiSection() {
   const [messages, setMessages] = useState<Message[]>([INITIAL_MESSAGE]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [mode, setMode] = useState<"ready" | "gemini" | "local" | "fallback">("ready");
   const [error, setError] = useState<string | null>(null);
 
   const listRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<Message[]>(messages);
   messagesRef.current = messages;
 
-  const ask = useCallback(async (rawQuestion: string) => {
-    const question = rawQuestion.trim();
-    if (!question || loading) return;
+  const ask = useCallback(
+    async (rawQuestion: string) => {
+      const question = rawQuestion.trim();
+      if (!question || loading) return;
 
-    setError(null);
-    const nextHistory: Message[] = [...messagesRef.current, { role: "user", content: question }];
-    setMessages(nextHistory);
-    setInput("");
-    setLoading(true);
+      setError(null);
+      const nextHistory: Message[] = [...messagesRef.current, { role: "user", content: question }];
+      setMessages(nextHistory);
+      setInput("");
+      setLoading(true);
 
-    try {
-      // Send only real conversational turns (skip initial greeting)
-      const payloadMessages = nextHistory.slice(1).slice(-6);
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: payloadMessages }),
-      });
+      try {
+        const payloadMessages = nextHistory.slice(1).slice(-6);
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: payloadMessages }),
+        });
 
-      const data = (await res.json()) as {
-        reply?: string;
-        error?: string;
-        mode?: "gemini" | "local" | "fallback";
-      };
+        const data = (await res.json()) as {
+          reply?: string;
+          error?: string;
+        };
 
-      if (!res.ok || !data.reply) {
-        setError(data.error || "Could not get a response right now.");
-        return;
+        if (!res.ok || !data.reply) {
+          setError(data.error || "Could not get a response right now.");
+          return;
+        }
+
+        setMessages((prev) => [...prev, { role: "assistant", content: data.reply! }]);
+      } catch {
+        setError("Network error while reaching the portfolio assistant.");
+      } finally {
+        setLoading(false);
       }
+    },
+    [loading]
+  );
 
-      if (data.mode) setMode(data.mode);
-      setMessages((prev) => [...prev, { role: "assistant", content: data.reply! }]);
-    } catch {
-      setError("Network error while reaching the portfolio assistant.");
-    } finally {
-      setLoading(false);
-    }
-  }, [loading]);
-
-  // Allow Cmd+K palette to trigger an instant question
   useEffect(() => {
     const onPrompt = (e: Event) => {
       const q = (e as CustomEvent<{ question?: string }>).detail?.question;
@@ -97,15 +95,6 @@ export function AskAiSection() {
     }
   }, [messages, loading]);
 
-  const badgeText =
-    mode === "gemini"
-      ? "Gemini Live"
-      : mode === "local"
-        ? "Grounded Preview · add GEMINI_API_KEY"
-        : mode === "fallback"
-          ? "Grounded Fallback"
-          : "Gemini 2.5 Flash · Portfolio-Grounded";
-
   return (
     <section id="ask-ai" className="page-rail pb-14 scroll-mt-20">
       <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-dashed border-[var(--border)]">
@@ -113,41 +102,38 @@ export function AskAiSection() {
           <Sparkles className="w-4 h-4 text-[var(--accent)]" />
           <h2 className="text-base font-semibold text-[var(--foreground)]">Ask AI About Me</h2>
         </div>
-        <span className="text-[11px] font-mono-ui text-[var(--muted)]">{badgeText}</span>
+        {messages.length > 1 ? (
+          <button
+            type="button"
+            onClick={() => {
+              setMessages([INITIAL_MESSAGE]);
+              setError(null);
+            }}
+            className="inline-flex items-center gap-1 text-xs font-mono-ui text-[var(--muted)] hover:text-[var(--foreground)] cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" /> Reset
+          </button>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 text-xs font-mono-ui text-[var(--muted)]">
+            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: "var(--live)" }} />
+            Online
+          </span>
+        )}
       </div>
 
       <div
         className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/65 overflow-hidden"
         style={{ boxShadow: "var(--shadow-raised)" }}
       >
-        {/* Top Context Strip */}
-        <div className="px-4 py-2.5 border-b border-dashed border-[var(--border)] blueprint-bg flex items-center justify-between gap-2">
-          <span className="text-[11px] font-mono-ui text-[var(--muted)] truncate">
-            grounded on src/data/portfolio.ts · rate-limited · off-topic guarded
-          </span>
-          {messages.length > 1 && (
-            <button
-              type="button"
-              onClick={() => {
-                setMessages([INITIAL_MESSAGE]);
-                setError(null);
-              }}
-              className="inline-flex items-center gap-1 text-[11px] font-mono-ui text-[var(--muted)] hover:text-[var(--foreground)] cursor-pointer shrink-0"
-            >
-              <RotateCcw className="w-3 h-3" /> Reset
-            </button>
-          )}
-        </div>
-
         {/* One-Tap Recruiter Prompt Chips */}
-        <div className="px-4 pt-3 flex flex-wrap gap-1.5">
+        <div className="px-4 pt-3.5 pb-1 flex flex-wrap gap-1.5">
           {PORTFOLIO.aiPresets.map((preset) => (
             <button
               key={preset}
               type="button"
               disabled={loading}
               onClick={() => void ask(preset)}
-              className="px-2.5 py-1 rounded-full text-xs border border-[var(--border)] bg-[var(--background)]/80 text-[var(--prose)] hover:border-[var(--accent)] hover:text-[var(--foreground)] transition-colors cursor-pointer disabled:opacity-50 text-left"
+              className="px-2.5 py-1 rounded-full text-xs border border-[var(--border)] bg-[var(--background)]/85 text-[var(--prose)] hover:border-[var(--accent)] hover:text-[var(--foreground)] transition-colors cursor-pointer disabled:opacity-50 text-left"
             >
               {preset}
             </button>
@@ -180,7 +166,7 @@ export function AskAiSection() {
           {loading && (
             <div className="flex justify-start">
               <div className="px-3.5 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-mono-ui text-[var(--muted)]">
-                Reading portfolio context...
+                Thinking...
               </div>
             </div>
           )}
